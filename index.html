@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a phased array steers a beam</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f8f8; --panel: #ffffff; --ink: #16211f; --soft: #55645f; --line: #d5dedb;
+    --wave: #17876a; --beam: #cf4f22; --sat: #5a50bd; --wait: #8b9793;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101615; --panel: #182120; --ink: #e8efed; --soft: #a3b2ad; --line: #2d3a37;
+      --wave: #4cc7a2; --beam: #f58a62; --sat: #a49cf0; --wait: #7d8b87;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 12px; text-wrap: balance; }
+  h2 { font-size: 20px; margin: 36px 0 8px; }
+  p { margin: 0 0 14px; }
+  li { margin-bottom: 8px; }
+  .demo { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 24px 0; }
+  svg { display: block; width: 100%; max-width: 460px; margin: 0 auto; }
+  svg text { font: 12px system-ui, sans-serif; fill: var(--soft); text-anchor: middle; }
+  .control { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 15px; }
+  .control input { flex: 1; min-width: 0; accent-color: var(--beam); }
+  .control output { min-width: 82px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>How a phased array steers a beam</h1>
+  <p>A phased array is a flat panel of many small antennas that aims by timing instead of by turning. Drag the slider to move the beam.</p>
+
+  <div class="demo">
+    <svg viewBox="0 0 380 325" role="img" aria-labelledby="t d">
+      <title id="t">Beam steering with a phased array</title>
+      <desc id="d">Seven antennas send waves at slightly different times. The waves line up along one straight front that travels toward the satellite.</desc>
+      <defs>
+        <marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M1 1 L8 5 L1 9" fill="none" stroke="var(--beam)" stroke-width="1.6"/>
+        </marker>
+      </defs>
+      <g id="arcs"></g>
+      <line id="front" stroke="var(--beam)" stroke-width="2.5"/>
+      <line id="beam" stroke="var(--beam)" stroke-width="1.5" marker-end="url(#head)"/>
+      <circle id="sat" r="6" fill="var(--sat)"/>
+      <text id="satLabel">Satellite</text>
+      <g id="antennas"></g>
+      <text x="190" y="308">Bars: how long each antenna waits to fire</text>
+    </svg>
+    <div class="control">
+      <label for="angle">Beam angle</label>
+      <input id="angle" type="range" min="-45" max="45" step="1" value="25">
+      <output id="readout" for="angle"></output>
+    </div>
+  </div>
+
+  <h2>Think of pebbles in a pond</h2>
+  <p>Drop a row of pebbles all at once, and their ripples merge into one wave moving straight out. Drop them left to right in quick sequence, and the combined wave heads off at an angle. A phased array does the same with radio waves.</p>
+  <ol>
+    <li><strong>Every antenna sends the same signal</strong>, each with a tiny delay.</li>
+    <li><strong>In one direction, the waves line up</strong> and add together into a strong beam. In most other directions, they largely cancel out.</li>
+    <li><strong>Changing the delays moves the beam.</strong> Nothing physically turns, so it can re-aim almost instantly.</li>
+  </ol>
+
+  <h2>Receiving works in reverse</h2>
+  <p>The panel delays what each antenna hears so that signals from the chosen direction add up, while signals from elsewhere mostly don't. That makes interference from the side less effective.</p>
+
+  <h2>Tradeoffs</h2>
+  <ul>
+    <li>More antennas make a tighter, stronger beam, but add cost and power use.</li>
+    <li>The beam gets weaker and wider as it tilts away from straight up.</li>
+  </ul>
+</main>
+
+<script>
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ROW_Y = 230;            // height of the antenna row
+const CENTER = 190;           // middle of the row
+const RADIUS = 100;           // wave radius at the middle antenna
+const ARC_HALF = 0.6;         // half the drawn arc, in radians
+const xs = [70, 110, 150, 190, 230, 270, 310];
+const first = xs[0], last = xs[xs.length - 1];
+const $ = id => document.getElementById(id);
+
+function add(parent, tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  setAttrs(el, attrs);
+  return $(parent).appendChild(el);
+}
+function setAttrs(el, attrs) {
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, typeof v === 'number' ? v.toFixed(2) : v);
+  }
+}
+
+const arcs = xs.map(() => add('arcs', 'path', { fill: 'none', stroke: 'var(--wave)', 'stroke-width': 1.2 }));
+const bars = xs.map(x => {
+  add('antennas', 'rect', { x: x - 10, y: ROW_Y, width: 20, height: 10, rx: 2, fill: 'var(--wave)' });
+  return add('antennas', 'rect', { x: x - 5, y: 250, width: 10, height: 2, fill: 'var(--wait)' });
+});
+
+function draw() {
+  const deg = Number($('angle').value);
+  const t = deg * Math.PI / 180;
+  const s = Math.sin(t), c = Math.cos(t);
+
+  // Antennas that fire later have smaller waves, so the fronts line up.
+  const radii = xs.map(x => RADIUS - (x - CENTER) * s);
+
+  xs.forEach((x, i) => {
+    const r = radii[i], a = t - ARC_HALF, b = t + ARC_HALF;
+    const p = q => `${(x + r * Math.sin(q)).toFixed(1)} ${(ROW_Y - r * Math.cos(q)).toFixed(1)}`;
+    arcs[i].setAttribute('d', `M ${p(a)} A ${r.toFixed(1)} ${r.toFixed(1)} 0 0 1 ${p(b)}`);
+    const wait = s >= 0 ? (x - first) * s : (x - last) * s;
+    setAttrs(bars[i], { height: 2 + wait * 0.2 });
+  });
+
+  const n = xs.length - 1;
+  setAttrs($('front'), {
+    x1: first + radii[0] * s, y1: ROW_Y - radii[0] * c,
+    x2: last + radii[n] * s, y2: ROW_Y - radii[n] * c
+  });
+  setAttrs($('beam'), {
+    x1: CENTER + (RADIUS + 6) * s, y1: ROW_Y - (RADIUS + 6) * c,
+    x2: CENTER + 174 * s, y2: ROW_Y - 174 * c
+  });
+  setAttrs($('sat'), { cx: CENTER + 188 * s, cy: ROW_Y - 188 * c });
+  setAttrs($('satLabel'), { x: CENTER + 188 * s, y: ROW_Y - 188 * c - 13 });
+  $('readout').textContent = deg === 0 ? 'Straight up' : `${Math.abs(deg)}° ${deg > 0 ? 'right' : 'left'}`;
+}
+
+$('angle').addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
